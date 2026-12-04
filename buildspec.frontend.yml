@@ -1,0 +1,37 @@
+version: 0.2
+
+env:
+  variables:
+    NODE_ENV: production
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+    commands:
+      - node --version
+      - npm --version
+
+  pre_build:
+    commands:
+      - cd frontend
+      - npm ci
+
+  build:
+    commands:
+      - npm run lint
+      - npm run build
+
+  post_build:
+    commands:
+      - cp dist/index.html dist/404.html
+      - touch dist/.nojekyll
+
+artifacts:
+  files:
+    - '**/*'
+  base-directory: frontend/dist
+
+cache:
+  paths:
+    - frontend/node_modules/**/*
