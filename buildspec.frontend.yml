@@ -1,8 +1,9 @@
 version: 0.2
-
+# APP_DIR = app ka folder repo ke andar. Alag repo (root pe package.json) => "."  |  monorepo => "frontend"
 env:
   variables:
     NODE_ENV: production
+    APP_DIR: "."
 
 phases:
   install:
@@ -14,24 +15,41 @@ phases:
 
   pre_build:
     commands:
-      - cd frontend
+      - cd "$CODEBUILD_SRC_DIR/$${APP_DIR:-.}"
+      - pwd && ls -la
       - npm ci
 
   build:
     commands:
+      - cd "$CODEBUILD_SRC_DIR/$${APP_DIR:-.}"
+      # VITE_API_URL / VITE_SOCKET_URL CodeBuild env vars se aate hain
+      - echo "API=$VITE_API_URL SOCKET=$VITE_SOCKET_URL"
       - npm run lint
       - npm run build
 
   post_build:
     commands:
-      - cp dist/index.html dist/404.html
-      - touch dist/.nojekyll
+      - |
+        set -e
+        APP_ROOT="$CODEBUILD_SRC_DIR/$${APP_DIR:-.}"
+        cd "$APP_ROOT"
+        cp dist/index.html dist/404.html
+        BUNDLE="$CODEBUILD_SRC_DIR/bundle"
+        mkdir -p "$BUNDLE/dist" "$BUNDLE/scripts"
+        cp -r dist/. "$BUNDLE/dist/"
+        printf '%s' '${appspec_b64}' | base64 --decode > "$BUNDLE/appspec.yml"
+        printf '%s' '${before_install_b64}' | base64 --decode > "$BUNDLE/scripts/before_install.sh"
+        printf '%s' '${after_install_b64}' | base64 --decode > "$BUNDLE/scripts/after_install.sh"
+        printf '%s' '${start_b64}' | base64 --decode > "$BUNDLE/scripts/start.sh"
+        printf '%s' '${validate_b64}' | base64 --decode > "$BUNDLE/scripts/validate.sh"
+        chmod +x "$BUNDLE/scripts/"*.sh
 
 artifacts:
   files:
     - '**/*'
-  base-directory: frontend/dist
+  base-directory: bundle
 
 cache:
   paths:
+    - node_modules/**/*
     - frontend/node_modules/**/*
